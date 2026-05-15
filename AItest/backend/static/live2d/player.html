@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Live2D Player</title>
+    <link rel="icon" href="data:;base64,=">
+    
+    <style>
+        body { margin: 0; overflow: hidden; background-color: transparent; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+    </style>
+    
+    <!-- 引用本地库文件 -->
+    <script src="./libs/live2dcubismcore.min.js"></script>
+    <script src="./libs/pixi.min.js"></script>
+    <script src="./libs/index.min.js"></script>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        let app = null;
+        let live2dModel = null;
+
+        window.onerror = function(msg, url, lineNo, columnNo, error) {
+            console.error('--- GLOBAL ERROR ---', msg, url, lineNo);
+            return false;
+        };
+
+        async function initLive2D(config) {
+            console.log("[Debug] initLive2D called");
+            
+            if (typeof PIXI === 'undefined') {
+                console.error("PIXI is NOT loaded!");
+                return;
+            }
+            
+            let Live2DModelClass = null;
+            if (PIXI.live2d && PIXI.live2d.Live2DModel) {
+                Live2DModelClass = PIXI.live2d.Live2DModel;
+            } else if (PIXI.Live2DModel) {
+                Live2DModelClass = PIXI.Live2DModel;
+            } else {
+                console.error("Live2D Plugin NOT loaded!");
+                return;
+            }
+            
+            const modelPath = "./mark_free_zh/runtime/mark_free_t04.model3.json";
+            console.log("[Debug] Loading model from:", modelPath);
+
+            try {
+                if (app) {
+                    app.destroy(true, { children: true, texture: true });
+                }
+
+                app = new PIXI.Application({
+                    view: document.getElementById("canvas"),
+                    autoStart: true,
+                    resizeTo: window,
+                    transparent: true,
+                    backgroundAlpha: 0,
+                    resolution: window.devicePixelRatio || 1,
+                });
+                
+                console.log("[Debug] PIXI App created.");
+
+                // 加载模型
+                live2dModel = await Live2DModelClass.from(modelPath);
+                console.log("[Debug] Model loaded!");
+                
+                app.stage.addChild(live2dModel);
+                fitModelToScreen();
+
+                // 【修复】安全地播放动作
+                console.log("[Debug] Checking motions...");
+                
+                // 尝试获取动作管理器
+                const internalModel = live2dModel.internalModel;
+                if (internalModel && internalModel.motionManager) {
+                    // 不同版本 API 可能不同，尝试多种获取方式
+                    let motions = [];
+                    
+                    // 方式 1: availableMotions (常见于 v0.4+)
+                    if (internalModel.motionManager.availableMotions) {
+                        motions = internalModel.motionManager.availableMotions;
+                    } 
+                    // 方式 2: priorities (旧版或特定构建)
+                    else if (internalModel.motionManager.priorities) {
+                        motions = Object.keys(internalModel.motionManager.priorities);
+                    }
+                    
+                    console.log("[Debug] Available motions:", motions);
+
+                    if (motions.length > 0) {
+                        // 优先播放 Idle，否则播放第一个
+                        const motionToPlay = motions.includes("Idle") ? "Idle" : motions[0];
+                        console.log("[Debug] Playing motion:", motionToPlay);
+                        live2dModel.motion(motionToPlay);
+                    } else {
+                        console.warn("[Debug] No motions found. Model might be static.");
+                    }
+                } else {
+                    console.warn("[Debug] Motion manager not found.");
+                }
+
+            } catch (e) {
+                console.error("--- LOAD FAILED ---", e);
+                document.body.innerHTML = `<div style="color:red; padding:20px;"><h3>Error</h3><p>${e.message}</p></div>`;
+            }
+        }
+
+        function fitModelToScreen() {
+            if (!live2dModel) return;
+            // 防止除以0
+            if (live2dModel.width === 0 || live2dModel.height === 0) return;
+
+            const scaleX = (window.innerWidth * 0.8) / live2dModel.width;
+            const scaleY = (window.innerHeight * 0.8) / live2dModel.height;
+            const scale = Math.min(scaleX, scaleY);
+            
+            live2dModel.scale.set(scale);
+            live2dModel.x = (window.innerWidth - live2dModel.width) / 2;
+            live2dModel.y = (window.innerHeight - live2dModel.height) / 2;
+        }
+
+        window.addEventListener('resize', fitModelToScreen);
+
+        function setLipSyncData(visemes) {
+            if (!live2dModel) return;
+            visemes.forEach(v => {
+                setTimeout(() => {
+                    if (live2dModel.coreModel) {
+                        const index = live2dModel.coreModel.getParameterIndexById("ParamMouthOpenY");
+                        if (index !== -1) {
+                            live2dModel.coreModel.setParameterValueByIndex(index, v.value);
+                        }
+                    }
+                }, v.time * 1000);
+            });
+        }
+
+        window.initLive2D = initLive2D;
+        window.setLipSyncData = setLipSyncData;
+
+        window.onload = function() {
+            console.log("[Debug] Window Loaded");
+            // 测试用：取消注释以在浏览器直接查看
+            initLive2D({}); 
+        };
+    </script>
+</body>
+</html>
