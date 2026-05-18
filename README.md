@@ -21,6 +21,15 @@ Gitee 是 OSCHINA 推出的基于 Git 的代码托管平台（同时支持 SVN�
 2.  xxxx
 3.  xxxx
 
+####  后端启动流程
+1.  在操作时尽量在终端进入虚拟环境  ...\AItest>.venv/Scripts/activate  
+2.  进入backend目录下启动后端服务 cd backend\     后端启动命令：
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+3.  启动成功后，访问 http://127.0.0.1:8000/docs 查看接口文档
+4.  访问 http://127.0.0.1:8000/static/live2d/player.html 查看live2d模型是否正常
+
+
+
 #### 参与贡献
 
 1.  Fork 本仓库
