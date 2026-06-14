@@ -1,9 +1,19 @@
+from aiohttp.web_fileresponse import FileResponse
 from fastapi import FastAPI
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+import os
 from app.api.v1 import chat, digital_human # 导入刚才写的对话路由
 
-app = FastAPI(title="景区数字导览员 API")
+app = FastAPI(
+    title="景区数字导览员 API",
+    description="基于 Live2D 的数字人语音交互后端服务",
+    version="1.0.0",
+    docs_url=None,  # 禁用默认 docs
+    redoc_url="/redoc",
+    openapi_url="/openapi.json"
+)
 
 # 1. 配置 CORS (跨域资源共享)
 # 允许前端 App 或浏览器访问后端接口
@@ -19,10 +29,35 @@ app.add_middleware(
 # 这样访问 http://localhost:8000/static/ 就能看到模型了
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+# 挂载 plus 目录用于 Swagger UI 离线资源
+app.mount("/plus", StaticFiles(directory="../plus"), name="plus")
+
+AUDIO_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "uploads")
+os.makedirs(AUDIO_DIR, exist_ok=True)
+
+@app.get("/audio/{filename}")
+async def serve_audio(filename: str):
+    """提供音频文件访问"""
+    filepath = os.path.join(AUDIO_DIR, filename)
+    if os.path.exists(filepath):
+        return FileResponse(filepath, media_type="audio/mpeg")
+    return {"error": "音频文件不存在"}
+
+# 自定义 Swagger UI 端点
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_ui_html():
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=app.title + " - Swagger UI",
+        swagger_js_url="/plus/swagger-ui-5.32.4/dist/swagger-ui-bundle.js",
+        swagger_css_url="/plus/swagger-ui-5.32.4/dist/swagger-ui.css",
+        swagger_favicon_url="/plus/swagger-ui-5.32.4/dist/favicon-16x16.png",
+    )
+
 # 3. 注册业务路由
 # 将 chat.py 中定义的接口（/text, /voice）挂载到 /api/v1/chat 路径下
 app.include_router(chat.router, prefix="/api/v1/chat", tags=["chat"])
-app.include_router(digital_human.router, prefix="/api/v1/digital_human", tags=["digital-human"])
+app.include_router(digital_human.router, prefix="/api/v1/digital-human", tags=["digital-human"])
 
 @app.get("/")
 async def root():

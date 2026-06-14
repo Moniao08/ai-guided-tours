@@ -13,7 +13,7 @@ class TTSService:
         
         dashscope.api_key = self.api_key
 
-    def synthesize(self, text: str, voice: str = "longxiaochun") -> bytes:
+    def synthesize(self, text: str, voice: str = "Cheqwen-tts-vd-bailian-voice-20260428184758023-9f94rry") -> bytes:
         """
         将文本转换为语音
         
