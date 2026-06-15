@@ -2,7 +2,8 @@ import os
 import dashscope
 import base64
 import requests
-from dashscope.audio.tts_v2 import SpeechSynthesizer # 或者使用 MultiModalConversation
+from dashscope.audio.tts_v2 import SpeechSynthesizer  # 或者使用 MultiModalConversation
+
 
 class TTSService:
     def __init__(self):
@@ -11,7 +12,7 @@ class TTSService:
             raise ValueError("DASHSCOPE_API_KEY not set")
         dashscope.api_key = self.api_key
 
-    def synthesize(self, text: str, voice: str = "Cheqwen-tts-vd-bailian-voice-20260428184758023-9f94rry") -> bytes:
+    def synthesize(self, text: str, voice: str = "qwen-tts-vd-bailian-voice-20260428184758023-9f94") -> bytes:
         # 使用之前验证过的 MultiModalConversation 方式或 SDK 方式
         # 这里以官方推荐方式为例
         response = dashscope.MultiModalConversation.call(
@@ -20,7 +21,7 @@ class TTSService:
             text=text,
             voice=voice
         )
-        
+
         if response.status_code == 200:
             output = response.output
             if hasattr(output, 'audio') and isinstance(output.audio, str):
@@ -32,7 +33,10 @@ class TTSService:
                 return requests.get(output.audio['url']).content
         raise Exception(f"TTS failed: {response.message}")
 
+
 _tts_service_instance = None
+
+
 def get_tts_service():
     global _tts_service_instance
     if _tts_service_instance is None:

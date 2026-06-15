@@ -33,6 +33,10 @@ class ASRService:
         try:
             # 如果传入的是二进制数据，需要保存为临时文件供 Whisper 处理
             if isinstance(audio_source, bytes):
+                print(f"[ASR Debug] Received {len(audio_source)} bytes of audio data")
+                if len(audio_source) < 100:
+                    print(f"[ASR Warning] Audio data seems too small: {len(audio_source)} bytes")
+                
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_file:
                     tmp_file.write(audio_source)
                     temp_file_path = tmp_file.name
@@ -44,13 +48,16 @@ class ASRService:
                 source_to_transcribe = audio_source
 
             # 执行识别
+            print(f"[ASR Debug] Starting transcription with language={language}")
             result = self.model.transcribe(
                 source_to_transcribe,
                 language=language,
                 fp16=self.device == "cuda"  # GPU启用半精度加速
             )
             
-            return result.get("text", "").strip()
+            text = result.get("text", "").strip()
+            print(f"[ASR Debug] Transcription result: '{text}' (length: {len(text)})")
+            return text
 
         except Exception as e:
             raise RuntimeError(f"ASR recognition failed: {str(e)}")

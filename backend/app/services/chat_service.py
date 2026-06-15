@@ -94,7 +94,7 @@ class ChatService:
             print(f"LLM generation error: {e}")
             return "抱歉，我现在有点忙，请稍后再试。"
 
-    def generate_speech(self, text: str, voice: str = "Cherry") -> bytes:
+    def generate_speech(self, text: str, voice: str = "qwen-tts-vd-bailian-voice-20260428184758023-9f94") -> bytes:
         """
         文字转语音
         """
@@ -106,7 +106,9 @@ class ChatService:
         返回包含文本回答和音频URL的字典
         """
         # 1. ASR
+        print(f"[Chat Debug] Starting voice chat with {len(audio_bytes)} bytes of audio")
         text_query = self.transcribe_audio(audio_bytes)
+        print(f"[Chat Debug] ASR result: '{text_query}'")
         if not text_query:
             raise ValueError("ASR failed or empty speech")
             
@@ -116,8 +118,8 @@ class ChatService:
         # 3. TTS
         audio_data = self.generate_speech(answer_text)
         
-        # 4. 保存音频文件
-        temp_dir = "static/audio_responses"
+        # 4. 保存音频文件到 data/uploads 目录（与 main.py 中的 /audio 端点一致）
+        temp_dir = os.path.join(os.path.dirname(__file__), "..", "..", "data", "uploads")
         os.makedirs(temp_dir, exist_ok=True)
         filename = f"{uuid.uuid4()}.mp3"
         filepath = os.path.join(temp_dir, filename)
@@ -125,8 +127,8 @@ class ChatService:
         with open(filepath, "wb") as f:
             f.write(audio_data)
             
-        # 返回相对路径，前端拼接 backendUrl 即可访问
-        audio_url = f"/static/audio_responses/{filename}"
+        # 返回通过 /audio 端点访问的路径
+        audio_url = f"/audio/{filename}"
         
         return {
             "text": answer_text,

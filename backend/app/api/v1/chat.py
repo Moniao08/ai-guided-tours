@@ -46,12 +46,11 @@ async def chat_voice(
     user_id: str = Form(...),
     session_id: str = Form(...),
     file: UploadFile = File(...),
-    user_interests: Optional[str] = Form(None) # 如果有兴趣标签，可以通过Form传递
+    user_interests: Optional[str] = Form(None)
 ):
     """
     语音问答接口：ASR -> 知识库+LLM -> TTS
     """
-    # 解析兴趣标签
     interests_list = []
     if user_interests:
         interests_list = [item.strip() for item in user_interests.split(',') if item.strip()]
@@ -77,6 +76,10 @@ async def chat_voice(
         )
         
     except ValueError as e:
+        print(f"[Chat API] ValueError: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        print(f"[Chat API] Unexpected error: {str(e)}")
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Voice Chat Error: {str(e)}")
