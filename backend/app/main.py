@@ -1,5 +1,5 @@
-from aiohttp.web_fileresponse import FileResponse
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,9 +38,11 @@ os.makedirs(AUDIO_DIR, exist_ok=True)
 @app.get("/audio/{filename}")
 async def serve_audio(filename: str):
     """提供音频文件访问"""
-    filepath = os.path.join(AUDIO_DIR, filename)
+    filepath = os.path.abspath(os.path.join(AUDIO_DIR, filename))
     if os.path.exists(filepath):
+        print(f"📁 提供音频文件: {filepath}")
         return FileResponse(filepath, media_type="audio/mpeg")
+    print(f"❌ 音频文件不存在: {filepath}")
     return {"error": "音频文件不存在"}
 
 # 自定义 Swagger UI 端点

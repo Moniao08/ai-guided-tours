@@ -100,6 +100,59 @@ class ChatService:
         """
         return self.tts_service.synthesize(text, voice)
 
+    def generate_mouth_sync(self, text: str, duration: float) -> List[Dict]:
+        """
+        基于文本字符匹配生成嘴型同步数据
+        """
+        # 中文元音字符（开口度大）
+        chinese_vowels_open = set('啊阿哦呃咦呜于安恩昂哎奥欧爱衣优')
+        # 中文半元音/鼻音（开口度中等）
+        chinese_vowels_medium = set('嗯呣诶唷')
+        # 英文元音字符
+        english_vowels_open = set('aeiouAEIOU')
+        # 标点符号（开口度小）
+        punctuation = set('.,!??.!?,;:、。！？，；：')
+        
+        if not text or duration <= 0:
+            return []
+        
+        frames = []
+        frame_interval = 0.1  # 每100ms一帧
+        frame_count = max(1, int(duration / frame_interval))
+        
+        for i in range(frame_count):
+            timestamp = round(i * frame_interval, 2)
+            
+            # 计算当前应该处理的字符位置（均匀分布）
+            char_index = min(int((i / frame_count) * len(text)), len(text) - 1)
+            
+            if 0 <= char_index < len(text):
+                char = text[char_index]
+                
+                # 判断字符类型并设置开口度
+                if char in chinese_vowels_open or char in english_vowels_open:
+                    # 元音 - 开口大
+                    mouth_open = 0.8
+                elif char in chinese_vowels_medium:
+                    # 半元音/鼻音 - 开口中等
+                    mouth_open = 0.5
+                elif char in punctuation or char.isspace():
+                    # 标点符号或空格 - 开口小
+                    mouth_open = 0.1
+                else:
+                    # 其他字符（辅音等）- 开口中小
+                    mouth_open = 0.3
+            else:
+                # 超出文本范围 - 闭合
+                mouth_open = 0.0
+            
+            frames.append({
+                "timestamp": timestamp,
+                "mouthOpen": round(mouth_open, 2)
+            })
+        
+        return frames
+
     def process_voice_chat(self, audio_bytes: bytes, user_interests: Optional[List[str]] = None) -> Dict:
         """
         处理完整的语音聊天流程：ASR -> LLM -> TTS
@@ -126,13 +179,23 @@ class ChatService:
         
         with open(filepath, "wb") as f:
             f.write(audio_data)
+        
+        print(f"💾 音频文件已保存: {os.path.abspath(filepath)}")
+            
+        # 估算音频时长（平均语速：每秒4个字符）
+        duration = round(len(answer_text) / 4.0, 2)
+        
+        # 生成嘴型同步数据
+        mouth_sync_data = self.generate_mouth_sync(answer_text, duration)
             
         # 返回通过 /audio 端点访问的路径
         audio_url = f"/audio/{filename}"
         
         return {
             "text": answer_text,
-            "audio_url": audio_url
+            "audio_url": audio_url,
+            "duration": duration,
+            "mouth_sync_data": mouth_sync_data
         }
 
 # 全局单例

@@ -1,8 +1,8 @@
 import time
 import os
-from typing import List, Optional
+from typing import List, Optional, Dict
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.services.chat_service import get_chat_service
 
 router = APIRouter()
@@ -13,10 +13,16 @@ class ChatRequest(BaseModel):
     message: str
     user_interests: Optional[List[str]] = []
 
+class MouthSyncFrame(BaseModel):
+    timestamp: float = Field(..., description="时间戳（秒）")
+    mouthOpen: float = Field(..., ge=0.0, le=1.0, description="嘴巴开合度 (0.0-1.0)")
+
 class ChatResponse(BaseModel):
     response_id: str
     answer: str
     audio_url: Optional[str] = None
+    duration: Optional[float] = None
+    mouth_sync_data: Optional[List[MouthSyncFrame]] = None
 
 @router.post("/text", response_model=ChatResponse)
 async def chat_text(request: ChatRequest):
@@ -72,7 +78,9 @@ async def chat_voice(
         return ChatResponse(
             response_id=f"resp_{session_id}_{int(time.time())}",
             answer=result['text'],
-            audio_url=result['audio_url']
+            audio_url=result['audio_url'],
+            duration=result.get('duration'),
+            mouth_sync_data=result.get('mouth_sync_data')
         )
         
     except ValueError as e:

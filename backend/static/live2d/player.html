@@ -111,6 +111,7 @@
                 console.log('[Debug] Starting model load...');
                 live2dModel = await Live2DModelClass.from(modelPath);
                 console.log("[Debug] Model loaded successfully!");
+                console.log("[Debug] Model keys:", Object.keys(live2dModel));
                 if (window.DebugChannel) {
                     window.DebugChannel.postMessage('Model loaded');
                 }
@@ -179,21 +180,224 @@
             if (!live2dModel) return;
             visemes.forEach(v => {
                 setTimeout(() => {
-                    if (live2dModel.coreModel) {
-                        const index = live2dModel.coreModel.getParameterIndexById("ParamMouthOpenY");
-                        if (index !== -1) {
-                            live2dModel.coreModel.setParameterValueByIndex(index, v.value);
-                        }
-                    }
+                    setMouthParameter(v.value);
                 }, v.time * 1000);
             });
         }
 
         window.initLive2D = initLive2D;
         window.setLipSyncData = setLipSyncData;
+        
+        // 使用真实嘴型同步数据的方法
+        window.startMouthSyncWithData = function(mouthSyncData, duration) {
+            console.log("[Debug] Starting mouth sync with data:", mouthSyncData.length, "frames, duration:", duration);
+            console.log("[Debug] Live2D Model available:", !!live2dModel);
+            console.log("[Debug] Live2D Model keys:", Object.keys(live2dModel || {}));
+            
+            if (!live2dModel || !mouthSyncData || mouthSyncData.length === 0) {
+                console.warn("[Debug] No live2dModel or no mouth sync data");
+                return;
+            }
+            
+            // 探索 internalModel 的结构
+            if (live2dModel.internalModel) {
+                console.log("[Debug] internalModel keys:", Object.keys(live2dModel.internalModel));
+                if (live2dModel.internalModel.coreModel) {
+                    console.log("[Debug] coreModel keys:", Object.keys(live2dModel.internalModel.coreModel));
+                }
+            }
+            
+            let currentFrameIndex = 0;
+            const startTime = Date.now();
+            const durationMs = duration * 1000;
+            
+            const animate = () => {
+                const elapsed = Date.now() - startTime;
+                const progress = elapsed / durationMs;
+                
+                if (progress >= 1.0) {
+                    // 结束
+                    console.log("[Debug] Mouth sync finished");
+                    setMouthParameter(0);
+                    if (window.MouthSyncChannel) {
+                        window.MouthSyncChannel.postMessage(JSON.stringify({
+                            type: 'mouthUpdate',
+                            value: 0
+                        }));
+                    }
+                    return;
+                }
+                
+                // 找到当前应该播放的帧
+                while (currentFrameIndex < mouthSyncData.length - 1 && 
+                       mouthSyncData[currentFrameIndex + 1].timestamp <= progress * duration) {
+                    currentFrameIndex++;
+                }
+                
+                const frame = mouthSyncData[currentFrameIndex];
+                const mouthOpen = frame ? frame.mouthOpen : 0;
+                
+                // 应用嘴型
+                setMouthParameter(mouthOpen);
+                
+                // 发送到 Flutter
+                if (window.MouthSyncChannel) {
+                    window.MouthSyncChannel.postMessage(JSON.stringify({
+                        type: 'mouthUpdate',
+                        value: mouthOpen
+                    }));
+                }
+                
+                requestAnimationFrame(animate);
+            };
+            
+            animate();
+        };
+        
+        // 设置嘴型参数的辅助函数
+        let exploredOnce = false;
+        let mouthParamIndex = null;
+
+        function extractParameterId(rawId) {
+            if (typeof rawId === "string") {
+                return rawId;
+            }
+            if (!rawId || typeof rawId !== "object") {
+                return "";
+            }
+            return rawId.id || rawId.s || rawId._id || String(rawId);
+        }
+
+        function resolveMouthParameterIndex(coreModel) {
+            if (!coreModel || !Array.isArray(coreModel._parameterIds)) {
+                console.log("[Debug] No _parameterIds array found in coreModel");
+                return -1;
+            }
+            
+            console.log("[Debug] Total parameters:", coreModel._parameterIds.length);
+            console.log("[Debug] Parameter IDs:", coreModel._parameterIds.map(extractParameterId).join(", "));
+            
+            for (let i = 0; i < coreModel._parameterIds.length; i++) {
+                const currentId = extractParameterId(coreModel._parameterIds[i]);
+                console.log(`[Debug] Parameter ${i}: ${currentId}`);
+                if (currentId === "ParamMouthOpenY") {
+                    console.log(`[Debug] Found ParamMouthOpenY at index ${i}`);
+                    return i;
+                }
+            }
+            
+            console.log("[Debug] ParamMouthOpenY not found in parameter list");
+            return -1;
+        }
+
+        function setMouthParameter(value) {
+            if (!live2dModel) return;
+            
+            // 第一次调用时探索所有可能的方法
+            if (!exploredOnce) {
+                exploredOnce = true;
+                console.log("[Debug] Exploring all possible methods...");
+                
+                // 检查模型上的所有方法
+                console.log("[Debug] All model methods:", Object.getOwnPropertyNames(live2dModel));
+                
+                // 检查 internalModel
+                if (live2dModel.internalModel) {
+                    console.log("[Debug] internalModel methods:", Object.getOwnPropertyNames(live2dModel.internalModel));
+                    // 检查 internalModel 的原型
+                    if (live2dModel.internalModel.__proto__) {
+                        console.log("[Debug] internalModel prototype methods:", Object.getOwnPropertyNames(live2dModel.internalModel.__proto__));
+                    }
+                    if (live2dModel.internalModel.coreModel && Array.isArray(live2dModel.internalModel.coreModel._parameterIds)) {
+                        console.log(
+                            "[Debug] coreModel parameter ids:",
+                            live2dModel.internalModel.coreModel._parameterIds.map(extractParameterId).join(",")
+                        );
+                    }
+                }
+            }
+            
+            // 方法1：尝试直接设置参数
+            try {
+                if (live2dModel.setParamFloat) {
+                    live2dModel.setParamFloat("ParamMouthOpenY", value);
+                    return;
+                }
+            } catch (e) {
+                console.warn("[Debug] Method 1 failed:", e);
+            }
+            
+            // 方法2：通过 internalModel
+            try {
+                if (live2dModel.internalModel) {
+                    if (live2dModel.internalModel.coreModel) {
+                        const coreModel = live2dModel.internalModel.coreModel;
+                        if (mouthParamIndex === null) {
+                            mouthParamIndex = resolveMouthParameterIndex(coreModel);
+                            console.log("[Debug] Resolved ParamMouthOpenY index:", mouthParamIndex);
+                        }
+
+                        if (mouthParamIndex !== -1 && mouthParamIndex !== null) {
+                            // 调试信息：检查 _parameterValues 的实际类型
+                            console.log("[Debug] _parameterValues type:", typeof coreModel._parameterValues);
+                            console.log("[Debug] _parameterValues constructor:", coreModel._parameterValues?.constructor?.name);
+                            
+                            // 检查是否是类数组对象
+                            if (coreModel._parameterValues && typeof coreModel._parameterValues === 'object') {
+                                // 尝试不同的访问方式
+                                let parameterValues = null;
+                                
+                                // 如果是 Float32Array
+                                if (coreModel._parameterValues instanceof Float32Array) {
+                                    parameterValues = coreModel._parameterValues;
+                                    console.log("[Debug] _parameterValues is Float32Array, length:", parameterValues.length);
+                                }
+                                // 如果是普通数组
+                                else if (Array.isArray(coreModel._parameterValues)) {
+                                    parameterValues = coreModel._parameterValues;
+                                    console.log("[Debug] _parameterValues is Array, length:", parameterValues.length);
+                                }
+                                // 如果是其他类型的数组
+                                else if (coreModel._parameterValues.length !== undefined) {
+                                    parameterValues = coreModel._parameterValues;
+                                    console.log("[Debug] _parameterValues is array-like, length:", parameterValues.length);
+                                }
+                                
+                                if (parameterValues && parameterValues.length > 16) {
+                                    console.log("[Debug] Before setting: parameterValues[16] =", parameterValues[16]);
+                                    
+                                    // 设置 ParamMouthOpenY (索引 16)
+                                    parameterValues[16] = value;
+                                    console.log("[Debug] Set parameterValues[16] to:", value);
+                                    
+                                    // 同时设置 ParamMouthForm (索引 15) - 嘴部形状
+                                    if (parameterValues.length > 15) {
+                                        const mouthFormValue = value * 0.3;
+                                        parameterValues[15] = mouthFormValue;
+                                        console.log("[Debug] Set parameterValues[15] (ParamMouthForm) to:", mouthFormValue);
+                                    }
+                                    
+                                    // 尝试触发更新 - 但更安全的方式是让 Live2D 自己的动画循环处理
+                                    // 不要直接调用 _model.update() 或 internalModel.update()
+                                    // 这些调用可能导致模型被破坏
+                                    
+                                    return;
+                                }
+                            } else {
+                                console.warn("[Debug] _parameterValues is not an array or array-like object");
+                            }
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn("[Debug] Method 2 failed:", e);
+            }
+            
+            console.warn("[Debug] Failed to set ParamMouthOpenY");
+        }
 
         window.onload = function() {
-            console.log("[Debug] Window Loaded");
+            console.log("[Debug] Window loaded");
             if (window.DebugChannel) {
                 window.DebugChannel.postMessage('Window loaded, starting initLive2D');
             }
