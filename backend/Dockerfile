@@ -31,7 +31,8 @@ RUN mkdir -p data/uploads
 EXPOSE 8000
 
 # 设置环境变量（在运行时通过 -e 覆盖）
-ENV DASHSCOPE_API_KEY="sk-ROTATED-KEY-SET-DASHSCOPE_API_KEY-ENV"
+ARG DASHSCOPE_API_KEY
+ENV DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
 ENV HF_ENDPOINT="https://hf-mirror.com"
 
 # 启动命令
