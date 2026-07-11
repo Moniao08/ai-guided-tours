@@ -1,23 +1,25 @@
-# 使用 Python 3.11 作为基础镜像
-FROM python:3.11-slim
+# 使用国内镜像源的基础镜像
+FROM registry.cn-hangzhou.aliyuncs.com/google_containers/python:3.11-slim
 
 # 设置工作目录
 WORKDIR /app
 
-# 安装系统依赖（ChromaDB 需要 sqlite3）
+# 使用阿里云apt源加速系统包安装
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list && \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list
+
+# 安装系统依赖
 RUN apt-get update && apt-get install -y \
     gcc \
     g++ \
     libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制依赖文件
+# 使用国内pip源
 COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
-# 安装 Python 依赖
-RUN pip install --no-cache-dir -r requirements.txt
-
-# 复制后端代码
+# 复制应用代码
 COPY app/ ./app/
 COPY static/ ./static/
 COPY data/ ./data/
@@ -30,8 +32,7 @@ RUN mkdir -p data/uploads
 # 暴露端口
 EXPOSE 8000
 
-# 设置环境变量（在运行时通过 -e 覆盖）
-ARG DASHSCOPE_API_KEY
+# 注意：API密钥应该通过环境变量传入，不要硬编码
 ENV DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
 ENV HF_ENDPOINT="https://hf-mirror.com"
 
