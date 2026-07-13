@@ -2,7 +2,6 @@ import os
 import dashscope
 import base64
 import requests
-from dashscope.audio.tts_v2 import SpeechSynthesizer  # 或者使用 MultiModalConversation
 
 
 class TTSService:
