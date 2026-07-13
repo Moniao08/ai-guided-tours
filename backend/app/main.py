@@ -29,8 +29,8 @@ app.add_middleware(
 # 这样访问 http://localhost:8000/static/ 就能看到模型了
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# 挂载 plus 目录用于 Swagger UI 离线资源
-app.mount("/plus", StaticFiles(directory="../plus"), name="plus")
+# 挂载 plus 目录用于 Swagger UI 离线资源（已禁用，使用在线CDN）
+# app.mount("/plus", StaticFiles(directory="../plus"), name="plus")
 
 AUDIO_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "uploads")
 os.makedirs(AUDIO_DIR, exist_ok=True)
@@ -48,12 +48,13 @@ async def serve_audio(filename: str):
 # 自定义 Swagger UI 端点
 @app.get("/docs", include_in_schema=False)
 async def custom_swagger_ui_html():
+    # 使用在线 CDN 资源，避免依赖本地 plus 目录
     return get_swagger_ui_html(
         openapi_url=app.openapi_url,
         title=app.title + " - Swagger UI",
-        swagger_js_url="/plus/swagger-ui-5.32.4/dist/swagger-ui-bundle.js",
-        swagger_css_url="/plus/swagger-ui-5.32.4/dist/swagger-ui.css",
-        swagger_favicon_url="/plus/swagger-ui-5.32.4/dist/favicon-16x16.png",
+        swagger_js_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.9.0/swagger-ui-bundle.js",
+        swagger_css_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.9.0/swagger-ui.css",
+        swagger_favicon_url="https://fastapi.tiangolo.com/img/favicon.png",
     )
 
 # 3. 注册业务路由
