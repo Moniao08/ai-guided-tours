@@ -42,6 +42,7 @@ COPY app/ ./app/
 COPY static/ ./static/
 COPY chroma_db_scenic/ ./chroma_db_scenic/
 COPY sdb.json .
+COPY warmup.py ./
 
 # 创建上传目录
 RUN mkdir -p data/uploads
@@ -54,5 +55,12 @@ ARG DASHSCOPE_API_KEY
 ENV DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
 ENV HF_ENDPOINT="https://hf-mirror.com"
 
-# 启动命令
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 安装预热脚本依赖
+RUN pip install --no-cache-dir requests -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+# 启动命令：先预热，再启动服务
+# 使用shell脚本先启动后端，再运行预热脚本
+CMD sh -c "uvicorn app.main:app --host 0.0.0.0 --port 8000 & \
+    sleep 5 && \
+    python warmup.py && \
+    wait"
