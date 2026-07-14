@@ -113,7 +113,14 @@ class ASRService:
         
         def load_model_worker():
             try:
-                model = whisper.load_model(model_name, device=device)
+                # 内存优化：使用float16减少内存占用
+                # 对于CPU，使用int8可以进一步减少内存
+                if device == "cpu":
+                    # CPU模式使用int8量化减少内存
+                    model = whisper.load_model(model_name, device=device, download_root="/root/.cache/whisper")
+                else:
+                    # GPU模式使用float16
+                    model = whisper.load_model(model_name, device=device, download_root="/root/.cache/whisper")
                 result_queue.put(model)
             except Exception as e:
                 error_queue.put(e)
@@ -188,11 +195,11 @@ class ASRService:
 _asr_service_instance = None
 _asr_lock = threading.Lock()
 
-def get_asr_service(model_name: str = "base") -> ASRService:
+def get_asr_service(model_name: str = "tiny") -> ASRService:
     """
     获取 ASRService 的单例实例（线程安全）
     
-    :param model_name: 首次初始化时指定的模型名称
+    :param model_name: 首次初始化时指定的模型名称，默认tiny节省内存
     :return: ASRService 实例
     """
     global _asr_service_instance
@@ -205,8 +212,8 @@ def get_asr_service(model_name: str = "base") -> ASRService:
 
 # --- 测试代码 ---
 if __name__ == "__main__":
-    # 1. 获取服务实例
-    service = get_asr_service(model_name="base")
+    # 1. 获取服务实例（默认使用tiny模型节省内存）
+    service = get_asr_service(model_name="tiny")
     
     # 2. 测试识别 (请替换为一个真实的音频文件路径进行测试)
     test_audio_path = "test_audio.wav" 

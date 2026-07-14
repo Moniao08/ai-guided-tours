@@ -60,34 +60,42 @@ async def custom_swagger_ui_html():
         swagger_favicon_url="https://fastapi.tiangolo.com/img/favicon.png",
     )
 
-# ASR服务状态跟踪
+# ASR服务状态跟踪（按需加载，节省内存）
 asr_service_ready = False
 asr_service_error = None
+
+# 内存优化：默认不预加载模型，按需加载
+# 如果需要预加载（需要更多内存），将下面的变量改为True
+PRELOAD_ASR_MODEL = False
 
 @app.on_event("startup")
 async def startup_event():
     """
-    应用启动时预加载ASR模型，避免首次请求延迟
+    应用启动时按需加载ASR模型，节省内存
     """
     global asr_service_ready, asr_service_error
     
-    print("[Startup] Preloading ASR model in background...")
-    
-    def load_asr_model():
-        global asr_service_ready, asr_service_error
-        try:
-            # 这会触发模型下载和加载
-            service = get_asr_service(model_name="base")
-            asr_service_ready = True
-            print("[Startup] ASR model preloaded successfully!")
-        except Exception as e:
-            asr_service_error = str(e)
-            print(f"[Startup] ASR model preload failed: {e}")
-    
-    # 在后台线程中加载模型，避免阻塞应用启动
-    load_thread = threading.Thread(target=load_asr_model)
-    load_thread.daemon = True
-    load_thread.start()
+    if PRELOAD_ASR_MODEL:
+        print("[Startup] Preloading ASR model in background...")
+        
+        def load_asr_model():
+            global asr_service_ready, asr_service_error
+            try:
+                # 使用tiny模型减少内存占用（2GB内存限制）
+                # tiny: ~75MB, base: ~150MB, small: ~500MB
+                service = get_asr_service(model_name="tiny")
+                asr_service_ready = True
+                print("[Startup] ASR model (tiny) preloaded successfully!")
+            except Exception as e:
+                asr_service_error = str(e)
+                print(f"[Startup] ASR model preload failed: {e}")
+        
+        # 在后台线程中加载模型，避免阻塞应用启动
+        load_thread = threading.Thread(target=load_asr_model)
+        load_thread.daemon = True
+        load_thread.start()
+    else:
+        print("[Startup] ASR model will be loaded on-demand to save memory")
 
 @app.get("/health")
 async def health_check():

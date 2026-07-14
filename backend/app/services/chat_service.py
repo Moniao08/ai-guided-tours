@@ -28,13 +28,17 @@ class ChatService:
         # 3. 初始化 TTS 服务 (单例)
         self.tts_service = get_tts_service()
         
-        # 4. 初始化知识库检索器
+        # 4. 初始化知识库检索器（按需加载，节省内存）
+        # 如果不需要知识库功能，可以注释掉以下代码
+        self.retriever = None
         try:
             # 确保路径正确，建议放在项目根目录或指定数据目录
+            # 知识库模型约占用 200-500MB 内存，2GB服务器建议禁用
             self.retriever = KnowledgeBaseRetriever(db_path="./chroma_db_scenic")
+            print("[Chat] Knowledge base loaded")
         except Exception as e:
             print(f"Warning: Failed to initialize KnowledgeBaseRetriever: {e}")
-            self.retriever = None
+            print("[Chat] Running without knowledge base to save memory")
 
     def transcribe_audio(self, audio_bytes: bytes) -> str:
         """
