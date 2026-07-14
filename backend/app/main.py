@@ -4,7 +4,10 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import os
+import threading
+import time
 from app.api.v1 import chat, digital_human # 导入刚才写的对话路由
+from app.services.asr_service import get_asr_service
 
 app = FastAPI(
     title="景区数字导览员 API",
@@ -56,6 +59,48 @@ async def custom_swagger_ui_html():
         swagger_css_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.9.0/swagger-ui.css",
         swagger_favicon_url="https://fastapi.tiangolo.com/img/favicon.png",
     )
+
+# ASR服务状态跟踪
+asr_service_ready = False
+asr_service_error = None
+
+@app.on_event("startup")
+async def startup_event():
+    """
+    应用启动时预加载ASR模型，避免首次请求延迟
+    """
+    global asr_service_ready, asr_service_error
+    
+    print("[Startup] Preloading ASR model in background...")
+    
+    def load_asr_model():
+        global asr_service_ready, asr_service_error
+        try:
+            # 这会触发模型下载和加载
+            service = get_asr_service(model_name="base")
+            asr_service_ready = True
+            print("[Startup] ASR model preloaded successfully!")
+        except Exception as e:
+            asr_service_error = str(e)
+            print(f"[Startup] ASR model preload failed: {e}")
+    
+    # 在后台线程中加载模型，避免阻塞应用启动
+    load_thread = threading.Thread(target=load_asr_model)
+    load_thread.daemon = True
+    load_thread.start()
+
+@app.get("/health")
+async def health_check():
+    """
+    健康检查端点，返回服务状态
+    """
+    status = {
+        "status": "healthy" if asr_service_ready else "degraded",
+        "asr_service_ready": asr_service_ready,
+        "asr_service_error": asr_service_error,
+        "timestamp": time.time()
+    }
+    return status
 
 # 3. 注册业务路由
 # 将 chat.py 中定义的接口（/text, /voice）挂载到 /api/v1/chat 路径下

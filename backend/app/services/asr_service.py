@@ -1,11 +1,73 @@
+import warnings
+warnings.filterwarnings("ignore", message="TypedStorage is deprecated")
+
 import whisper
 import torch
 import tempfile
 import os
+import sys
+import queue
 from typing import Union
 import threading
+import time
 
 class ASRService:
+    def _check_environment(self):
+        """
+        检查运行环境，诊断Docker环境中的常见问题
+        """
+        print("[ASR Env Check] Checking environment...")
+        
+        # 检查缓存目录
+        cache_dir = os.path.expanduser("~/.cache/whisper")
+        print(f"[ASR Env Check] Cache directory: {cache_dir}")
+        
+        # 检查目录是否存在和可写
+        if os.path.exists(cache_dir):
+            print(f"[ASR Env Check] Cache directory exists")
+            try:
+                # 测试写入权限
+                test_file = os.path.join(cache_dir, ".test_write")
+                with open(test_file, "w") as f:
+                    f.write("test")
+                os.remove(test_file)
+                print(f"[ASR Env Check] Cache directory is writable")
+            except Exception as e:
+                print(f"[ASR Env Check] WARNING: Cache directory not writable: {e}")
+        else:
+            print(f"[ASR Env Check] Cache directory does not exist, will be created")
+        
+        # 检查磁盘空间（如果可用）
+        try:
+            import shutil
+            total, used, free = shutil.disk_usage("/")
+            print(f"[ASR Env Check] Disk space - Total: {total // (2**30)}GB, "
+                  f"Used: {used // (2**30)}GB, Free: {free // (2**30)}GB")
+        except Exception:
+            pass
+        
+        # 检查内存（如果可用）
+        try:
+            import psutil
+            memory = psutil.virtual_memory()
+            print(f"[ASR Env Check] Memory - Total: {memory.total // (2**30)}GB, "
+                  f"Available: {memory.available // (2**30)}GB, "
+                  f"Used: {memory.percent}%")
+        except ImportError:
+            print(f"[ASR Env Check] psutil not installed, skipping memory check")
+        except Exception:
+            pass
+        
+        # 检查网络连接（简单测试）
+        try:
+            import socket
+            socket.create_connection(("www.google.com", 80), timeout=5)
+            print(f"[ASR Env Check] Network connectivity: OK")
+        except Exception:
+            print(f"[ASR Env Check] WARNING: Network connectivity test failed")
+        
+        print("[ASR Env Check] Environment check completed")
+    
     def __init__(self, model_name: str = "base"):
         """
         初始化ASR服务
@@ -13,13 +75,66 @@ class ASRService:
         """
         self.model_name = model_name
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        print(f"Loading Whisper {model_name} model on {self.device}...")
+        
+        # 检查环境
+        self._check_environment()
+        
+        print(f"[ASR Init] Loading Whisper {model_name} model on {self.device}...")
+        
+        # 设置模型加载超时（秒）- 模型下载可能需要较长时间
+        load_timeout = 300  # 5分钟
+        
         try:
-            # load_model 会自动下载模型到缓存目录 (~/.cache/whisper)
-            self.model = whisper.load_model(model_name, device=self.device)
-            print("ASR model loaded successfully!")
+            self.model = self._load_model_with_timeout(model_name, self.device, load_timeout)
+            print(f"[ASR Init] Model loaded successfully!")
+        except TimeoutError:
+            raise RuntimeError(f"Model loading timed out after {load_timeout} seconds. "
+                             f"Check network connection and try again.")
         except Exception as e:
-            raise RuntimeError(f"Failed to load Whisper model: {e}")
+            print(f"[ASR Init Error] Failed to load model: {e}")
+            # 尝试回退到更小的模型
+            if model_name != "tiny":
+                print(f"[ASR Init] Trying to fallback to 'tiny' model...")
+                try:
+                    self.model_name = "tiny"
+                    self.model = self._load_model_with_timeout("tiny", self.device, load_timeout)
+                    print(f"[ASR Init] Fallback to 'tiny' model successful!")
+                except Exception as e2:
+                    raise RuntimeError(f"Failed to load even tiny model: {e2}")
+            else:
+                raise RuntimeError(f"Failed to load Whisper model: {e}")
+    
+    def _load_model_with_timeout(self, model_name: str, device: str, timeout: int):
+        """
+        带超时的模型加载函数
+        """
+        result_queue = queue.Queue()
+        error_queue = queue.Queue()
+        
+        def load_model_worker():
+            try:
+                model = whisper.load_model(model_name, device=device)
+                result_queue.put(model)
+            except Exception as e:
+                error_queue.put(e)
+        
+        worker_thread = threading.Thread(target=load_model_worker)
+        worker_thread.daemon = True
+        worker_thread.start()
+        
+        worker_thread.join(timeout=timeout)
+        
+        if worker_thread.is_alive():
+            # 线程仍在运行，超时
+            raise TimeoutError(f"Model loading timeout after {timeout} seconds")
+        
+        if not error_queue.empty():
+            raise error_queue.get()
+        
+        if not result_queue.empty():
+            return result_queue.get()
+        
+        raise RuntimeError("Model loading failed without error")
 
     def recognize(self, audio_source: Union[str, bytes], language: str = "zh") -> str:
         """
