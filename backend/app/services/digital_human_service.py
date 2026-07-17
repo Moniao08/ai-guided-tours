@@ -3,6 +3,7 @@ import uuid
 import hashlib
 from typing import Dict, List
 from datetime import datetime
+from mutagen.mp3 import MP3
 from app.services.tts_service import get_tts_service
 
 class DigitalHumanService:
@@ -91,8 +92,15 @@ class DigitalHumanService:
             with open(output_file, 'wb') as f:
                 f.write(audio_bytes)
             
-            # 估算音频时长（平均语速：每秒4个字符）
-            duration = len(text) / 4.0
+            # 获取实际音频时长
+            try:
+                audio = MP3(output_file)
+                duration = audio.info.length
+                print(f"⏱️ 实际音频时长: {duration}秒")
+            except Exception as e:
+                # 如果获取失败，回退到估算
+                duration = len(text) / 4.0
+                print(f"⚠️ 获取音频时长失败，使用估算: {duration}秒")
             
             return round(duration, 2)
             

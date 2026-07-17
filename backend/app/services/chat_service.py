@@ -3,6 +3,7 @@ import time
 import uuid
 from typing import List, Optional, Dict
 from openai import OpenAI
+from mutagen.mp3 import MP3
 from app.services.asr_service import get_asr_service
 from app.services.knowledge_service import KnowledgeBaseRetriever
 from app.services.tts_service import get_tts_service
@@ -28,17 +29,14 @@ class ChatService:
         # 3. 初始化 TTS 服务 (单例)
         self.tts_service = get_tts_service()
         
-        # 4. 初始化知识库检索器（按需加载，节省内存）
-        # 如果不需要知识库功能，可以注释掉以下代码
-        self.retriever = None
+        # 4. 初始化知识库检索器
         try:
             # 确保路径正确，建议放在项目根目录或指定数据目录
-            # 知识库模型约占用 200-500MB 内存，2GB服务器建议禁用
             self.retriever = KnowledgeBaseRetriever(db_path="./chroma_db_scenic")
             print("[Chat] Knowledge base loaded")
         except Exception as e:
             print(f"Warning: Failed to initialize KnowledgeBaseRetriever: {e}")
-            print("[Chat] Running without knowledge base to save memory")
+            self.retriever = None
 
     def transcribe_audio(self, audio_bytes: bytes) -> str:
         """
@@ -185,9 +183,16 @@ class ChatService:
             f.write(audio_data)
         
         print(f"💾 音频文件已保存: {os.path.abspath(filepath)}")
-            
-        # 估算音频时长（平均语速：每秒4个字符）
-        duration = round(len(answer_text) / 4.0, 2)
+        
+        # 获取实际音频时长
+        try:
+            audio = MP3(filepath)
+            duration = round(audio.info.length, 2)
+            print(f"⏱️ 实际音频时长: {duration}秒")
+        except Exception as e:
+            # 如果获取失败，回退到估算
+            duration = round(len(answer_text) / 4.0, 2)
+            print(f"⚠️ 获取音频时长失败，使用估算: {duration}秒, 错误: {e}")
         
         # 生成嘴型同步数据
         mouth_sync_data = self.generate_mouth_sync(answer_text, duration)
