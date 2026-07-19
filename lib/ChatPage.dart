@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/config.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:io';
@@ -77,10 +78,18 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   // ==================== 发送逻辑 ====================
+  String? _currentUserId;
+  String? _currentSessionId;
+
   Future<void> _sendTextMessage(String text) async {
     if (text.trim().isEmpty) return;
+
+    // 生成用户ID和会话ID（如果还没有）
+    _currentUserId ??= 'user_${DateTime.now().millisecondsSinceEpoch}';
+    _currentSessionId ??= 'session_${DateTime.now().millisecondsSinceEpoch}';
+
     setState(() {
-      _messages.add(ChatMessage(text: text, isUser: true));
+      _messages.add(ChatMessage(text: text, isUser: true, userId: _currentUserId, sessionId: _currentSessionId));
       _isSending = true;
     });
     _textController.clear();
@@ -91,8 +100,8 @@ class _ChatPageState extends State<ChatPage> {
         Uri.parse('${widget.backendUrl}/api/v1/chat/text'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          "user_id": "user_001",
-          "session_id": "session_${DateTime.now().millisecondsSinceEpoch}",
+          "user_id": _currentUserId,
+          "session_id": _currentSessionId,
           "message": text,
           "user_interests": [],
         }),
@@ -104,6 +113,8 @@ class _ChatPageState extends State<ChatPage> {
             text: data['answer'] ?? '',
             isUser: false,
             audioUrl: data['audio_url'],
+            userId: _currentUserId,
+            sessionId: _currentSessionId,
           ));
         });
       } else {
@@ -161,16 +172,20 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _sendVoiceMessage(String filePath) async {
+    // 生成用户ID和会话ID（如果还没有）
+    _currentUserId ??= 'user_${DateTime.now().millisecondsSinceEpoch}';
+    _currentSessionId ??= 'session_${DateTime.now().millisecondsSinceEpoch}';
+
     setState(() => _isSending = true);
     setState(() {
-      _messages.add(ChatMessage(text: "[语音消息]", isUser: true, isVoice: true));
+      _messages.add(ChatMessage(text: "[语音消息]", isUser: true, isVoice: true, userId: _currentUserId, sessionId: _currentSessionId));
     });
     _scrollToBottom();
 
     try {
       var request = http.MultipartRequest('POST', Uri.parse('${widget.backendUrl}/api/v1/chat/voice'));
-      request.fields['user_id'] = 'user_001';
-      request.fields['session_id'] = 'session_voice_${DateTime.now().millisecondsSinceEpoch}';
+      request.fields['user_id'] = _currentUserId!;
+      request.fields['session_id'] = _currentSessionId!;
       request.files.add(await http.MultipartFile.fromPath('file', filePath));
       var streamedResponse = await request.send();
       var response = await http.Response.fromStream(streamedResponse);
@@ -181,6 +196,8 @@ class _ChatPageState extends State<ChatPage> {
             text: data['answer'] ?? '',
             isUser: false,
             audioUrl: data['audio_url'],
+            userId: _currentUserId,
+            sessionId: _currentSessionId,
           ));
         });
       } else {
@@ -214,16 +231,36 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   /// 反馈按钮点击
-  void _toggleFeedback(int msgIndex, bool isPositive) {
+  void _toggleFeedback(int msgIndex, bool isPositive) async {
+    final msg = _messages[msgIndex];
+    final newFeedback = isPositive ? (msg.feedback == 1 ? 0 : 1) : (msg.feedback == -1 ? 0 : -1);
+
+    // 立即更新 UI
     setState(() {
-      final msg = _messages[msgIndex];
-      // 点击同一个取消，否则切换
-      if (isPositive) {
-        msg.feedback = msg.feedback == 1 ? 0 : 1;
-      } else {
-        msg.feedback = msg.feedback == -1 ? 0 : -1;
-      }
+      msg.feedback = newFeedback;
     });
+
+    // 如果有反馈，发送到后端
+    if (newFeedback != 0 && msg.userId != null && msg.sessionId != null) {
+      try {
+        final response = await http.post(
+          Uri.parse(AppConfig.feedbackEndpoint),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'user_id': msg.userId,
+            'session_id': msg.sessionId,
+            'query': msg.text,
+            'feedback': newFeedback,
+          }),
+        );
+
+        if (response.statusCode != 200) {
+          print('Feedback API error: ${response.statusCode}');
+        }
+      } catch (e) {
+        print('Feedback error: $e');
+      }
+    }
   }
 
   // ==================== UI 构建 ====================
@@ -434,6 +471,8 @@ class ChatMessage {
   final bool isError;
   final bool isVoice;
   int feedback; // 0=无, 1=👍, -1=👎
+  String? userId;
+  String? sessionId;
 
   ChatMessage({
     required this.text,
@@ -442,5 +481,7 @@ class ChatMessage {
     this.isError = false,
     this.isVoice = false,
     this.feedback = 0,
+    this.userId,
+    this.sessionId,
   });
 }

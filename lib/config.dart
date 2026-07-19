@@ -34,6 +34,7 @@ class AppConfig {
   static String get chatTextEndpoint => "$backendUrl/api/v1/chat/text";
   static String get chatVoiceEndpoint => "$backendUrl/api/v1/chat/voice";
   static String get digitalHumanEndpoint => "$backendUrl/api/v1/digital-human/voice-interaction";
+  static String get feedbackEndpoint => "$backendUrl/api/v1/chat/feedback";
 
   /// 获取音频文件 URL（相对路径转绝对）
   static String getAudioUrl(String relativePath) {

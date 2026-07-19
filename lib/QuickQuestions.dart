@@ -9,12 +9,12 @@ class QuickQuestionsBar extends StatelessWidget {
     super.key,
     required this.onQuestionTap,
     this.questions = const [
-      '故宫几点开门？',
+      '九龙灌浴几点开门？',
       '门票多少钱？',
-      '太和殿是做什么的？',
-      '怎么去故宫？',
+      '灵山梵宫是做什么的？',
+      '灵山大佛怎么去？',
       '推荐游览路线',
-      '故宫的历史',
+      '灵山胜景的历史',
     ],
   });
 
