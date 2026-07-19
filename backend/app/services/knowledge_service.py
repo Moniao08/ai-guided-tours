@@ -156,7 +156,6 @@ if __name__ == "__main__":
     retriever = KnowledgeBaseRetriever(db_path="./chroma_db_scenic")
     
     # 2. 建立索引 (只需运行一次，后续可注释掉)
-    # 【修复点】使用 r"" 原始字符串，或者将 \ 改为 /
     # 方式一：推荐，使用正斜杠
     json_path = "E:/AItest/backend/sdb.json" 
     
@@ -173,7 +172,7 @@ if __name__ == "__main__":
         retriever.load_data_from_json(json_path)
         
         # 3. 测试检索
-        query = "故宫几点开门？"
+        query = "几点开门？"
         print(f"\n用户提问: {query}")
         results = retriever.search(query, top_k=2)
         

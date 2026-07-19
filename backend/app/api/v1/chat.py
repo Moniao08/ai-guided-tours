@@ -4,6 +4,7 @@ from typing import List, Optional, Dict
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from app.services.chat_service import get_chat_service
+from app.services.log_service import get_log_service
 
 router = APIRouter()
 
@@ -31,19 +32,32 @@ async def chat_text(request: ChatRequest):
     """
     try:
         service = get_chat_service()
-        
+        log_service = get_log_service()
+
+        # 生成用户ID和会话ID（如果未提供）
+        user_id = request.user_id if request.user_id else log_service.generate_user_id()
+        session_id = request.session_id if request.session_id else log_service.generate_session_id()
+
         # 调用服务层处理知识库检索和LLM生成
         answer = service.chat_with_knowledge(
             message=request.message,
             user_interests=request.user_interests
         )
-        
+
+        # 保存聊天记录到 Java 后端
+        log_service.save_chat_log(
+            user_id=user_id,
+            session_id=session_id,
+            query=request.message,
+            answer=answer
+        )
+
         return ChatResponse(
-            response_id=f"resp_{request.session_id}_{int(time.time())}",
+            response_id=f"resp_{session_id}_{int(time.time())}",
             answer=answer,
             audio_url=None
         )
-        
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Chat Error: {str(e)}")
 

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import os
 import threading
 import time
-from app.api.v1 import chat, digital_human # 导入刚才写的对话路由
+from app.api.v1 import chat, digital_human, knowledge, feedback # 导入业务路由
 from app.services.asr_service import get_asr_service
 
 app = FastAPI(
@@ -114,6 +114,8 @@ async def health_check():
 # 将 chat.py 中定义的接口（/text, /voice）挂载到 /api/v1/chat 路径下
 app.include_router(chat.router, prefix="/api/v1/chat", tags=["chat"])
 app.include_router(digital_human.router, prefix="/api/v1/digital-human", tags=["digital-human"])
+app.include_router(knowledge.router, prefix="/api/v1/knowledge", tags=["knowledge"])
+app.include_router(feedback.router, prefix="/api/v1/chat", tags=["feedback"])
 
 @app.get("/")
 async def root():
