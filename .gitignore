@@ -1,27 +1,29 @@
-# Maven
-target/
-pom.xml.tag
-pom.xml.releaseBackup
-pom.xml.versionsBackup
-pom.xml.next
-release.properties
+# ===== 敏感信息：绝对不要提交 =====
+# 本地/生产配置（含数据库密码、JWT 密钥）请放在下列文件中，已被忽略
+src/main/resources/application-local.yml
+src/main/resources/application-prod.yml
+src/main/resources/application-*.yml
+.env
+.env.*
+*.pem
+*.key
 
-# IDE
+# ===== Maven =====
+target/
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+
+# ===== IDE =====
 .idea/
 *.iml
 .vscode/
-*.swp
-*.swo
-*~
+.settings/
+.classpath
+.project
 
-# OS
+# ===== 日志 / 系统 =====
+*.log
+logs/
 .DS_Store
 Thumbs.db
-
-# Logs
-*.log
-
-# Build
-*.class
-*.jar
-*.war
