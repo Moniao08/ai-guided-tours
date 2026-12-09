@@ -1,0 +1,45 @@
+# ===== 敏感信息：绝对不要提交 =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+*.secret
+credentials*
+deploy.local.sh
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# ===== 运行期数据（不要提交）=====
+backend/data/uploads/
+backend/data/logs/
+data/uploads/
+data/logs/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+chroma_db_scenic/
+backend/chroma_db_scenic/
+backend/logs/
+
+# ===== IDE / 编辑器 =====
+.idea/
+.vscode/
+*.iml
+
+# ===== 操作系统 =====
+.DS_Store
+Thumbs.db
+desktop.ini
